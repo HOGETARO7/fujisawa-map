@@ -464,7 +464,7 @@ function islandMesh(outline, depth) {
   return m;
 }
 islandMesh(OUTLINE, 4.0);
-islandMesh(ENO_OUTLINE, 2.6);
+islandMesh(ENO_OUTLINE, 4.4); // 江の島は基部を水面下まで沈めて座らせる（2026-11-30 実在感修正: 深さ 2.6→4.4、底は y=-1.0）
 
 function inOutline(outline, px, pz) {
   let ins = false;
@@ -664,8 +664,46 @@ ruggedMountain(-4, -44, 5.5, 4.2, false, TOP, 31);      // 北西の丘陵（遠
 ruggedMountain(-24, -29, 6.0, 4.0, false, TOP, 47);     // 西部の丘陵
 ruggedMountain(22, -11, 4.2, 3.2, false, TOP, 59);      // 東部の丘陵（大船寄り）
 ruggedMountain(-2.5, 4.8, 5.2, 2.6, false, TOP, 71);    // 大庭城址の丘
-ruggedMountain(17.5, 55.6, 5.6, 7.2, false, TOP + 2.2, 83); // 江の島の丘（2026-11-30 存在感を誇張: 高さ 4.8→7.2・半径 5.4→5.6）
-ruggedMountain(19.9, 56.6, 1.7, 5.6, false, TOP + 1.6, 97); // 江の島の副峰（南東の尾根）
+/* 江の島専用の丘: 基部を水面下まで沈めて座らせ、南側は反り立つ崖にする（2026-11-30 実在感修正） */
+function enoshimaHill(x, z, r, h, baseY, seed) {
+  const geo = new THREE.ConeGeometry(r, h, 24, 6);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const ang = Math.atan2(pz, px);
+    const t = (py + h / 2) / h;
+    const n = mountainNoise(ang, 3, seed) * (1 - t) * r * 0.16;
+    const rr = Math.hypot(px, pz);
+    if (rr > 0.01) {
+      let f = (rr + n) / rr;
+      const south = Math.max(0, pz / rr); // 南(+z・海側)成分 0..1
+      f *= 1 - 0.45 * south * Math.max(0, 1 - t / 0.62); // 南の下部ほど内側へ引き、崖を立てる
+      pos.setX(i, px * f);
+      pos.setZ(i, pz * f);
+    }
+  }
+  geo.computeVertexNormals();
+  const colors = new Float32Array(pos.count * 3);
+  const cForest = new THREE.Color(0x4c7a4f), cRock = new THREE.Color(0x8a7a68), tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), pz = pos.getZ(i);
+    const t = (pos.getY(i) + h / 2) / h;
+    const rr = Math.hypot(px, pz);
+    const south = rr > 0.01 ? Math.max(0, pz / rr) : 0;
+    if (t > 0.62) tmp.copy(cRock).lerp(cForest, 0.35);
+    else if (south > 0.25 && t < 0.58) tmp.copy(cRock).lerp(cForest, 0.25 * (1 - south)); // 南斜面の下部は岩肌
+    else tmp.copy(cForest);
+    colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+  m.position.set(x, baseY + h / 2, z);
+  m.castShadow = true; m.receiveShadow = true;
+  world.add(m);
+  return m;
+}
+enoshimaHill(17.5, 55.6, 5.2, 9.8, TOP - 3.0, 83); // 江の島の丘（基部は水面下、南側は崖）
+ruggedMountain(19.9, 56.6, 1.7, 5.6, false, TOP - 2.2, 97); // 江の島の副峰（南東の尾根、基部は水面下）
 
 /* ================= 木 ================= */
 function foliageBlob(r, color, seed) {
@@ -770,7 +808,7 @@ function townBuilding(x, z, w, d, h, mi) {
 const RAIL_LINES = [];   // 後段で登録する線路の点列
 const ROAD_LINES = [];   // 後段で登録する道路の点列
 const KEEP_OUT = [
-  [20.3, 23.1, 5.2], [24.3, 25.3, 3.2], [-6.2, 20.3, 6.6], [-5.7, 24.9, 3.4],
+  [20.3, 23.1, 5.2], [25.8, 25.3, 3.2], [-6.2, 20.3, 6.6], [-5.7, 24.9, 3.4],
   [7.6, -24.8, 4.6], [17.0, 47.2, 2.6], [22.5, 15.5, 3.6], [16.1, 13.3, 2.4],
   [13.9, 44.0, 1.8], [20.1, 49.9, 2.8], [22.9, 45.7, 2.6], [-2.5, 4.8, 5.6], [17.5, 55.3, 7.2]
 ];
@@ -926,14 +964,116 @@ function stationHouse(x, z, ang, w, h, len, mat) {
   return g;
 }
 function angOf(pts, i) { return Math.atan2(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); }
-/* 藤沢駅（3線の結節点） */
-stationHouse(20.3, 23.1, angOf(TOKAIDO, 2), 4.6, 3.4, 13);
+/* 藤沢駅（3線の結節点）: 実在の構造に寄せて作り直し（2026-11-30 実在感修正）。
+   JR=東海道線をまたぐ橋上駅舎、小田急=結節点の南に独立駅舎、江ノ電=起点の小駅舎。
+   配置は各線路との干渉を数値検証済み（ホーム・柱・駅舎の全コーナーが他線から 0.9 以上） */
+const platMat = new THREE.MeshStandardMaterial({ color: 0xcac2b2, roughness: 1 });
+function platWithCanopy(g, lx, lz, w, len, canY) {
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, len), platMat);
+  plat.position.set(lx, 0.25, lz);
+  plat.receiveShadow = true;
+  g.add(plat);
+  const can = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.12, len - 0.4), MAT.white);
+  can.position.set(lx, canY, lz);
+  can.castShadow = true;
+  g.add(can);
+  for (const dz of [-len / 2 + 0.5, len / 2 - 0.5]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, canY, 0.09), MAT.gray);
+    post.position.set(lx + (lx > 0 ? w / 2 - 0.12 : -w / 2 + 0.12), canY / 2, lz + dz);
+    g.add(post);
+  }
+}
+{ // JR藤沢駅: 橋上駅舎
+  const g = new THREE.Group();
+  for (const side of [-1, 1]) { // ホームは結節点の混雑を避けて東西に分割
+    platWithCanopy(g, side * 2.3, 6.4, 1.5, 3.6, 2.05);
+    platWithCanopy(g, side * 2.3, -7.2, 1.5, 3.0, 2.05);
+  }
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(12.0, 0.35, 4.6), new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 1 }));
+  deck.position.y = 2.62; // 下面 2.45 は電車の上端（≈2.02）より上
+  deck.castShadow = deck.receiveShadow = true;
+  g.add(deck);
+  for (const px of [-5.6, 5.6]) for (const pz of [-1.9, 1.9]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.45, 0.42), MAT.gray);
+    pil.position.set(px, 1.22, pz);
+    pil.castShadow = true;
+    g.add(pil);
+  }
+  const stF = facadeMat("#e9e4d6", "#7d99ad", 0.12, 515, 4, 2);
+  litMats.push(stF);
+  const bld = new THREE.Mesh(new THREE.BoxGeometry(7.0, 2.5, 3.8), stF);
+  bld.position.y = 2.62 + 0.18 + 1.25;
+  bld.castShadow = bld.receiveShadow = true;
+  g.add(bld);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.28, 4.3), MAT.roofB);
+  slab.position.y = 2.62 + 0.18 + 2.5 + 0.14;
+  slab.castShadow = true;
+  g.add(slab);
+  const topBox = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.6, 1.5), MAT.gray);
+  topBox.position.set(1.9, slab.position.y + 0.44, 0.4);
+  topBox.castShadow = true;
+  g.add(topBox);
+  g.position.set(20.3, TOP, 23.1);
+  g.rotation.y = angOf(TOKAIDO, 2);
+  world.add(g);
+}
+{ // 小田急藤沢駅: 独立駅舎＋ホーム（江ノ島線が分岐していく南側）
+  const g = new THREE.Group();
+  for (const side of [-1, 1]) platWithCanopy(g, side * 2.0, 0, 1.4, 4.6, 2.0);
+  const stF = facadeMat("#eef0e6", "#7d99ad", 0.1, 616, 3, 2);
+  litMats.push(stF);
+  const bld = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.6, 3.4), stF);
+  bld.position.set(-4.2, 1.3, 2.6);
+  bld.castShadow = bld.receiveShadow = true;
+  g.add(bld);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.26, 3.9), MAT.roofB);
+  roof.position.set(-4.2, 2.73, 2.6);
+  roof.castShadow = true;
+  g.add(roof);
+  g.position.set(14.84, TOP, 28.40);
+  g.rotation.y = angOf(ODAKYU, 6);
+  world.add(g);
+}
+{ // 江ノ電藤沢駅: 起点のホーム＋小さな駅舎
+  const g = new THREE.Group();
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 4.4), platMat);
+  plat.position.y = 0.25;
+  plat.receiveShadow = true;
+  g.add(plat);
+  const can = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 4.0), MAT.white);
+  can.position.y = 2.0;
+  can.castShadow = true;
+  g.add(can);
+  for (const dz of [-1.7, 1.7]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.0, 0.09), MAT.gray);
+    post.position.set(0.5, 1.0, dz);
+    g.add(post);
+  }
+  g.position.set(22.15, TOP, 26.6);
+  g.rotation.y = angOf(ENODEN, 0);
+  world.add(g);
+  const hg = new THREE.Group();
+  const hf = facadeMat("#efe9da", "#7d99ad", 0.08, 717, 2, 1);
+  litMats.push(hf);
+  const hb = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.2, 2.4), hf);
+  hb.position.y = 1.1;
+  hb.castShadow = hb.receiveShadow = true;
+  hg.add(hb);
+  const hr = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 2.8), MAT.roofR);
+  hr.position.y = 2.31;
+  hr.castShadow = true;
+  hg.add(hr);
+  hg.position.set(23.6, TOP, 29.3);
+  world.add(hg);
+}
+KEEP_OUT.push([14.84, 28.40, 4.6], [10.05, 27.20, 3.0], [22.15, 26.6, 3.2], [23.6, 29.3, 2.2]); // 藤沢駅複合施設の占有範囲
 /* 辻堂駅＋北口デッキ */
 stationHouse(-5.7, 24.9, angOf(TOKAIDO, 0), 4.0, 2.8, 8.5);
 {
-  const deck = box(6.5, 0.3, 4.2, new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 1 }), -5.9, TOP + 1.15, 21.6, false);
+  // デッキは駅とモールの間をつなぐ位置へ移し、線路をまたぐため電車の上端より高くした（2026-11-30 実在感修正。旧位置はモール本体に埋没していた）
+  const deck = box(6.5, 0.3, 2.4, new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 1 }), -5.9, TOP + 2.5, 24.0, false);
   deck.receiveShadow = true;
-  for (const [px, pz] of [[-8.6, 20.2], [-3.2, 20.2], [-8.6, 23.0], [-3.2, 23.0]]) box(0.3, 1.15, 0.3, MAT.gray, px, TOP + 0.57, pz, false);
+  for (const [px, pz] of [[-8.6, 23.6], [-3.2, 23.6], [-8.6, 24.9], [-3.2, 24.9]]) box(0.3, 2.35, 0.3, MAT.gray, px, TOP + 1.17, pz, false);
 }
 /* 湘南台駅 */
 stationHouse(7.6, -24.8, angOf(ODAKYU, 1), 4.0, 3.0, 9);
@@ -969,7 +1109,7 @@ smallStation(10.6, -14.2, angOf(ODAKYU, 2), 1);   // 六会日大前
 smallStation(7.3, -37.9, angOf(ODAKYU, 0), -1);   // 長後
 smallStation(13.3, 29.9, angOf(ODAKYU, 6), 1);    // 本鵠沼
 smallStation(10.8, 38.4, angOf(ODAKYU, 7), -1);   // 鵠沼海岸
-smallStation(20.5, 28.8, angOf(ENODEN, 0), 1);    // 石上
+// 石上は江ノ電藤沢ターミナルと近すぎるため置かない（2026-11-30 実在感修正）
 smallStation(18.5, 37.8, angOf(ENODEN, 2), -1);   // 鵠沼
 smallStation(19.2, 43.2, angOf(ENODEN, 3), 1);    // 湘南海岸公園
 
@@ -978,7 +1118,7 @@ const nightGlow = []; // 夜に光らせる素材
 /* 江の島シーキャンドル（2026-11-30 ランドマークとして誇張: 基壇を広げ、シャフトを太く・高く、展望デッキを二段構えに） */
 let candleGlowMat = null; // 夜の光晕スプライト用（setNight から参照）
 {
-  const baseY = 10.9; // 丘を高くした分、麓の標高も追随
+  const baseY = 7.35; // 江の島の丘の作り直し（基部を沈めた分）に追随（2026-11-30 実在感修正）
   cyl(1.9, 2.25, 0.8, MAT.tower, 15.9, baseY + 0.4, 55.9, 16);                    // 基壇テラス
   cyl(0.52, 0.88, 9.0, MAT.white, 15.9, baseY + 0.8 + 4.5, 55.9, 14);            // シャフト
   cyl(0.98, 0.98, 0.4, MAT.tower, 15.9, baseY + 9.95, 55.9, 14);                 // カラー
@@ -1029,19 +1169,19 @@ function torii(x, z, y, s = 1, ry = 0) {
   return g;
 }
 {
-  const by = 10.3; // 丘の高さ変更に追随
+  const by = 6.55; // 江の島の丘の作り直しに追随（2026-11-30 実在感修正）
   const hall = box(2.6, 1.5, 2.0, MAT.temple, 19.3, by + 0.75, 54.6);
   const roof = gableRoof(3.1, 0.95, 2.5, MAT.roofGray);
   roof.position.set(19.3, by + 1.5, 54.6);
   world.add(roof);
   box(2.7, 0.18, 0.5, MAT.vermilion, 19.3, by + 0.55, 55.65, false);
-  torii(19.7, 53.6, 9.5, 1.05, 0.5);
-  house(14.6, 53.9, 0.95, 0.4, 8.65);
-  house(20.6, 53.9, 0.9, -0.3, 8.5);
-  house(13.9, 55.2, 0.85, 0.9, 8.35);
-  tree(14.2, 57.0, 1.1, 8.3);
-  tree(20.9, 56.6, 1.0, 8.6);
-  tree(16.8, 53.4, 0.9, 9.45);
+  torii(19.7, 53.6, 4.95, 1.05, 0.5);
+  house(14.6, 53.9, 0.95, 0.4, 4.15);
+  house(20.6, 53.9, 0.9, -0.3, 3.85);
+  house(13.9, 55.2, 0.85, 0.9, 3.7);
+  tree(14.2, 57.0, 1.1, 3.1);
+  tree(20.9, 56.6, 1.0, 3.95);
+  tree(16.8, 53.4, 0.9, 6.2);
 }
 /* ヤシの木: 少し傾けた幹＋放射状の葉（湘南リゾートの記号） */
 function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
@@ -1073,7 +1213,7 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
 }
 /* 江の島の岩場と追加の緑（2026-11-30） */
 {
-  const rocks = [[12.5, 55.9, 0.8], [12.9, 57.3, 0.95], [14.6, 58.5, 0.7], [16.9, 58.8, 0.9], [19.3, 58.5, 0.75], [21.6, 57.6, 0.85], [22.8, 56.2, 0.7], [13.1, 54.2, 0.6], [22.9, 54.6, 0.6]];
+  const rocks = [[12.5, 55.9, 0.8], [12.9, 57.3, 0.95], [14.6, 58.5, 0.95], [16.9, 58.8, 1.15], [19.3, 58.5, 1.0], [21.6, 57.6, 0.85], [22.8, 56.2, 0.7], [13.1, 54.2, 0.6], [22.9, 54.6, 0.6]]; // 南の3つは崖の足元の岩として大きめ（2026-11-30）
   rocks.forEach(([x, z, r], i) => {
     const geo = new THREE.IcosahedronGeometry(r, 0);
     jitterRock(geo, 0.22, 500 + i * 17, 0x8a7a68, 0x5f5044);
@@ -1082,10 +1222,10 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
     rock.castShadow = true;
     world.add(rock);
   });
-  tree(14.6, 56.9, 1.0, 9.0);
-  tree(18.6, 57.3, 1.0, 10.5);
-  tree(20.6, 56.9, 1.05, 8.9);
-  palmTree(17.6, 53.6, 1.0, 10.15);
+  tree(14.6, 56.9, 1.0, 4.2);
+  tree(18.6, 57.3, 1.0, 6.7);
+  tree(20.6, 56.9, 1.05, 4.6);
+  palmTree(17.6, 53.6, 1.0, 6.75);
 }
 /* リゾート要素: メインストリートのヤシ並木・ビーチパラソル・海の家（2026-11-30） */
 {
@@ -1128,24 +1268,38 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
   KEEP_OUT.push([17.2, 27.6, 1.1], [16.6, 34.2, 1.1], [16.0, 40.3, 1.1], [20.6, 48.9, 2.3],
     [-7.5, 39.9, 1.0], [-1, 41.2, 1.0], [5.2, 42.2, 1.0], [12, 44.3, 1.0], [14.2, 46.2, 1.0], [19.9, 50.6, 1.0]);
 }
-/* テラスモール湘南 */
+/* テラスモール湘南: 実物どおり低く広い2階建てモールに作り直し（2026-11-30 実在感修正） */
 {
   const g = new THREE.Group();
-  const fm = facadeMat("#dfe7ea", "#5d7d94", 0.06, 808, 5, 1);
+  const fm = facadeMat("#dfe7ea", "#5d7d94", 0.06, 808, 6, 2);
   litMats.push(fm);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(11, 3.2, 6.5), fm);
-  body.position.y = 1.6;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(10.4, 2.3, 6.0), fm);
+  body.position.y = 1.15;
   body.castShadow = body.receiveShadow = true;
   g.add(body);
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.3, 7.0), new THREE.MeshStandardMaterial({ color: 0xb9bfc4, roughness: 1 }));
-  slab.position.y = 3.35;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(10.9, 0.28, 6.5), new THREE.MeshStandardMaterial({ color: 0xb9bfc4, roughness: 1 }));
+  slab.position.y = 2.44;
   slab.castShadow = true;
   g.add(slab);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.1, 0.15), new THREE.MeshStandardMaterial({ color: 0x8fc3dd, roughness: 0.15, metalness: 0.2 }));
-  glass.position.set(0, 0.85, 3.3);
+  const park = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.18, 5.2), new THREE.MeshStandardMaterial({ color: 0x8f959a, roughness: 1 }));
+  park.position.y = 2.67; // 屋上駐車場の路面
+  park.receiveShadow = true;
+  g.add(park);
+  for (const [ex, ez] of [[-3.2, 1.2], [3.4, -1.4]]) { // 屋上設備
+    const eq = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.0), MAT.gray);
+    eq.position.set(ex, 3.06, ez);
+    eq.castShadow = true;
+    g.add(eq);
+  }
+  const pent = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.85, 1.6), fm); // 階段室
+  pent.position.set(-4.2, 3.18, -1.6);
+  pent.castShadow = true;
+  g.add(pent);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(9.0, 1.0, 0.15), new THREE.MeshStandardMaterial({ color: 0x8fc3dd, roughness: 0.15, metalness: 0.2 }));
+  glass.position.set(0, 0.8, 3.05);
   g.add(glass);
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.16, 1.6), MAT.white);
-  canopy.position.set(0, 2.0, 3.9);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.16, 1.5), MAT.white);
+  canopy.position.set(0, 1.9, 3.6);
   canopy.castShadow = true;
   g.add(canopy);
   g.position.set(-6.2, TOP, 20.3);
@@ -1172,7 +1326,7 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
   const disc = new THREE.Mesh(new THREE.CircleGeometry(0.17, 16), new THREE.MeshStandardMaterial({ color: 0xbc002d, roughness: 0.8 }));
   disc.position.set(1.7, 7.35, 0.03);
   g.add(disc);
-  g.position.set(24.3, TOP, 25.3);
+  g.position.set(25.8, TOP, 25.3); // 江ノ電藤沢ホームと重ならないよう東へ（2026-11-30 実在感修正）
   world.add(g);
 }
 /* 新江ノ島水族館 */
@@ -1261,8 +1415,8 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
   dome.position.set(4.6, TOP + 0.8, -27.2);
   dome.castShadow = true;
   world.add(dome);
-  townBuilding(10.5, -28.2, 3.4, 3.0, 8.5, 1);
-  townBuilding(4.6, -20.6, 3.0, 2.8, 6.0, 2);
+  townBuilding(10.5, -28.2, 3.4, 3.0, 6.5, 1); // 高さは中層までに（2026-11-30 実在感修正: 8.5→6.5）
+  townBuilding(4.6, -20.6, 3.0, 2.8, 5.6, 2);
 }
 
 /* ================= 散布（住宅・ビル・木） ================= */
@@ -1288,8 +1442,12 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
     const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r;
     const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!clearOf(x, z, 0.3)) continue;
-    const tall = Math.hypot(x - 20.3, z - 23.1) < 9.5 ? 10.5 : 7.5;
-    townBuilding(x, z, 2.6 + rnd() * 1.6, 2.6 + rnd() * 1.6, 3 + rnd() * tall, Math.floor(rnd() * 4));
+    // 藤沢は全体に低層の街: 高さは中低層に抑え、高い側に偏らない分布にする（2026-11-30 実在感修正）
+    if (cx === 20.3) { // 藤沢駅周辺: 駅前商業ビルとして少し広め・低めに
+      townBuilding(x, z, 3.2 + rnd() * 1.6, 3.2 + rnd() * 1.6, 2.6 + Math.pow(rnd(), 2) * 3.6, Math.floor(rnd() * 4));
+    } else {
+      townBuilding(x, z, 2.6 + rnd() * 1.6, 2.6 + rnd() * 1.6, 2.6 + Math.pow(rnd(), 2) * 4.4, Math.floor(rnd() * 4));
+    }
     placed++;
   }
   placed = 0; tries = 0;
@@ -1609,7 +1767,7 @@ function person(x, z, color, ph, baseY = TOP) {
 {
   const cols = [0xc0453e, 0x2b6cb0, 0xdd6b20, 0x3d7a52, 0x7161a8, 0xe8b4c8];
   const spots = [
-    [18.2, 25.8], [22.6, 20.9], [-4.2, 21.4], [-7.8, 22.6], [8.9, -22.6], [6.1, -27.3],
+    [21.8, 30.6], [22.6, 20.9], [-4.2, 21.4], [-7.8, 22.6], [8.9, -22.6], [6.1, -27.3],
     [11.5, 43.9], [8.6, 41.2], [18.6, 51.3], [19.6, 52.6], [16.8, 46.2], [21.5, 17.9]
   ];
   spots.forEach(([x, z], i) => person(x, z, cols[i % cols.length], i * 1.3, z > 50 ? TOP - 0.15 : TOP));
