@@ -532,15 +532,37 @@ underside(ENO_OUTLINE, 17.5, 55.3, TOP - 3.6, [0.96, 0.86, 0.74], 1.7, 2.4);
   };
   band(shore, 1.2, 4.4, new THREE.MeshStandardMaterial({ color: 0x7fd4c9, roughness: 0.6, transparent: true, opacity: 0.5 }), TOP - 0.5);
   band(shore, 0.5, 1.7, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, transparent: true, opacity: 0.45 }), TOP - 0.47);
+  /* 片瀬東浜から東端（由比ヶ浜方面）へ続く汀にも同じ帯を敷く。初版から東側には無かったものを追加（2026-11-30） */
+  const eastShore = [[19.4, 52.7], [21.9, 51.2], [23.6, 49.3], [24.6, 47.4]];
+  band(eastShore, 1.0, 1.3, new THREE.MeshStandardMaterial({ color: 0x7fd4c9, roughness: 0.6, transparent: true, opacity: 0.5 }), TOP - 0.5);
+  band(eastShore, 0.35, 0.45, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, transparent: true, opacity: 0.45 }), TOP - 0.47);
 }
-/* 江の島への橋（弁天橋・江の島大橋のイメージ） */
+/* 江の島への橋（弁天橋）: 江の島の入口の顔になるランドマークとして、デッキ＋主桁＋橋脚＋欄干で橋として作り込む（2026-11-30 ランドマーク化）
+   配置: 片瀬江ノ島駅の西ホームが斜めに被さる地形のため、デッキ上面（TOP-0.01）はホーム下端（TOP）より下に収めてホームの下をくぐる。
+   欄干はホームの角が被る区間だけを空け、食い込ませない。橋脚は水面下まで届かせる。 */
 {
-  const deck = box(1.8, 0.35, 3.6, MAT.tower, 18.85, TOP - 0.1, 51.9, false);
-  deck.receiveShadow = true;
-  box(0.28, 1.1, 0.28, MAT.gray, 18.3, TOP - 0.9, 51.2, false);
-  box(0.28, 1.1, 0.28, MAT.gray, 19.4, TOP - 0.9, 51.2, false);
-  box(0.28, 1.1, 0.28, MAT.gray, 18.3, TOP - 0.9, 52.6, false);
-  box(0.28, 1.1, 0.28, MAT.gray, 19.4, TOP - 0.9, 52.6, false);
+  const BX = 18.8, BZ0 = 50.0, BZ1 = 53.9, DT = TOP - 0.01; // 軸・両端・デッキ上面
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0xdcd8cc, roughness: 0.9 });
+  const girdMat = new THREE.MeshStandardMaterial({ color: 0xb3ada0, roughness: 0.95 });
+  const B = (m) => { m.userData.bridge = true; return m; };
+  B(box(2.3, 0.32, BZ1 - BZ0, deckMat, BX, DT - 0.16, (BZ0 + BZ1) / 2)); // デッキ
+  for (const sx of [-1, 1]) B(box(0.3, 0.55, BZ1 - BZ0, girdMat, BX + sx * 0.95, DT - 0.32 - 0.275, (BZ0 + BZ1) / 2, false)); // 主桁
+  B(box(2.3, 0.26, 0.34, girdMat, BX, DT - 0.32 - 0.13, 51.2, false)); // 横桁
+  for (const pz of [52.15, 53.0]) { // 橋脚（2脚＋横梁、水面下まで）
+    for (const sx of [-1, 1]) B(cyl(0.15, 0.19, DT - 0.32 - 0.7, girdMat, BX + sx * 0.82, (DT - 0.32 + 0.7) / 2, pz, 10));
+    B(box(2.1, 0.3, 0.4, girdMat, BX, DT - 0.32 - 0.15, pz, false));
+  }
+  const rail = (x, z0, z1) => { // 欄干（白い支柱＋中桟、朱の笠木で鳥居と色を揃える）
+    const len = z1 - z0, mz = (z0 + z1) / 2;
+    B(box(0.1, 0.09, len, MAT.vermilion, x, DT + 0.585, mz, false));
+    B(box(0.06, 0.06, len, MAT.white, x, DT + 0.29, mz, false));
+    const n = Math.max(2, Math.round(len / 0.62) + 1);
+    for (let i = 0; i < n; i++) B(box(0.07, 0.55, 0.07, MAT.white, x, DT + 0.275, z0 + (len * i) / (n - 1), false));
+  };
+  rail(BX - 1.08, 51.75, 53.85); // 西側（駅の西ホームが被る z<51.66 は空け、51.75 から）
+  rail(BX + 1.08, 53.1, 53.85); // 東側（駅舎・西ホームが被る z<53.0 は空け、島側だけに付ける）
+  for (const [px, pz] of [[BX - 1.08, 51.75], [BX + 1.08, 53.1]]) // 欄干の端柱
+    B(box(0.13, 0.62, 0.13, MAT.white, px, DT + 0.31, pz, false));
 }
 
 /* ================= ゾーン（地面の色分けプレート） ================= */
@@ -566,6 +588,7 @@ zoneDisc(5, 42.8, 4.5, MAT.sand);
 zoneDisc(11, 44.2, 4.3, MAT.sand);
 zoneDisc(15.5, 46.9, 4.0, MAT.sand);
 zoneDisc(20, 49.2, 3.8, MAT.sand);
+zoneDisc(21.3, 49.5, 2.5, MAT.sand, TOP + 0.05); // 片瀬東浜（砂浜を東端・由比ヶ浜方面へつなぐ。2026-11-30 追加。中心は海岸線の陸側に置く）
 /* 地肌パッチ（輪郭内のみ） */
 {
   let s = 20261130;
@@ -664,7 +687,9 @@ ruggedMountain(-4, -44, 5.5, 4.2, false, TOP, 31);      // 北西の丘陵（遠
 ruggedMountain(-24, -29, 6.0, 4.0, false, TOP, 47);     // 西部の丘陵
 ruggedMountain(22, -11, 4.2, 3.2, false, TOP, 59);      // 東部の丘陵（大船寄り）
 ruggedMountain(-2.5, 4.8, 5.2, 2.6, false, TOP, 71);    // 大庭城址の丘
-/* 江の島専用の丘: 基部を水面下まで沈めて座らせ、南側は反り立つ崖にする（2026-11-30 実在感修正） */
+/* 江の島専用の丘: 基部を水面下まで沈めて座らせ、南側は専用プロファイルの崖にする（2026-11-30 実在感修正→崖作り直し）
+   南側プロファイル（半径の円錐比）: 下部（t≤0.30）はほぼ垂直に立ち上がり、中部（t≈0.45）で基部よりわずかに
+   張り出して反り（オーバーハング気味）、上部（t≈0.68）で通常の円錐へ滑らかに戻る。北側は従来どおりの緑の斜面。 */
 function enoshimaHill(x, z, r, h, baseY, seed) {
   const geo = new THREE.ConeGeometry(r, h, 24, 6);
   const pos = geo.attributes.position;
@@ -672,12 +697,17 @@ function enoshimaHill(x, z, r, h, baseY, seed) {
     const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
     const ang = Math.atan2(pz, px);
     const t = (py + h / 2) / h;
-    const n = mountainNoise(ang, 3, seed) * (1 - t) * r * 0.16;
     const rr = Math.hypot(px, pz);
     if (rr > 0.01) {
-      let f = (rr + n) / rr;
       const south = Math.max(0, pz / rr); // 南(+z・海側)成分 0..1
-      f *= 1 - 0.45 * south * Math.max(0, 1 - t / 0.62); // 南の下部ほど内側へ引き、崖を立てる
+      const s = THREE.MathUtils.smoothstep(south, 0.10, 0.65); // 崖プロファイルの効き具合（南ほど強い）
+      const n = mountainNoise(ang, 3, seed) * (1 - t) * r * 0.16 * (t < 0.6 ? 1 - 0.55 * s : 1); // 崖面では凹凸を抑えて壁らしく
+      /* 南側の断面（リング位置に合わせた折れ線）: 水面下の基部→ほぼ垂直に立ち上がり→t≈0.34 で基部より外へ張り出すリップ（反り）→肩を内側に引いて円錐へ合流 */
+      const AN = [[0, 0.94], [0.18, 0.95], [0.34, 1.03], [0.52, 0.83], [0.68, 0.44], [0.8, 0.2]];
+      let wall = 1 - t;
+      if (t <= 0.8) { for (let k = 0; k < AN.length - 1; k++) { if (t >= AN[k][0] && t <= AN[k + 1][0]) { wall = AN[k][1] + (AN[k + 1][1] - AN[k][1]) * (t - AN[k][0]) / (AN[k + 1][0] - AN[k][0]); break; } } }
+      const prof = (1 - t) + (wall - (1 - t)) * s;
+      const f = (r * prof + n) / rr;
       pos.setX(i, px * f);
       pos.setZ(i, pz * f);
     }
@@ -690,8 +720,9 @@ function enoshimaHill(x, z, r, h, baseY, seed) {
     const t = (pos.getY(i) + h / 2) / h;
     const rr = Math.hypot(px, pz);
     const south = rr > 0.01 ? Math.max(0, pz / rr) : 0;
+    const s = THREE.MathUtils.smoothstep(south, 0.10, 0.65);
     if (t > 0.62) tmp.copy(cRock).lerp(cForest, 0.35);
-    else if (south > 0.25 && t < 0.58) tmp.copy(cRock).lerp(cForest, 0.25 * (1 - south)); // 南斜面の下部は岩肌
+    else if (s > 0.2) { tmp.copy(cRock).lerp(cForest, 0.30 * (1 - s)); if (s > 0.5 && t > 0.30 && t < 0.55) tmp.multiplyScalar(0.92); } // 南の崖面は岩肌、反りの帯は少し濃く
     else tmp.copy(cForest);
     colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
   }
@@ -699,6 +730,7 @@ function enoshimaHill(x, z, r, h, baseY, seed) {
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
   m.position.set(x, baseY + h / 2, z);
   m.castShadow = true; m.receiveShadow = true;
+  m.userData.isEnoHill = true; // 監査用
   world.add(m);
   return m;
 }
@@ -1175,13 +1207,13 @@ function torii(x, z, y, s = 1, ry = 0) {
   roof.position.set(19.3, by + 1.5, 54.6);
   world.add(roof);
   box(2.7, 0.18, 0.5, MAT.vermilion, 19.3, by + 0.55, 55.65, false);
-  torii(19.7, 53.6, 4.95, 1.05, 0.5);
+  torii(19.7, 53.6, 4.62, 1.05, 0.5); // 丘表面のレイキャスト実測 4.65 に合わせて接地（旧 4.95 は浮いていた）
   house(14.6, 53.9, 0.95, 0.4, 4.15);
-  house(20.6, 53.9, 0.9, -0.3, 3.85);
-  house(13.9, 55.2, 0.85, 0.9, 3.7);
-  tree(14.2, 57.0, 1.1, 3.1);
-  tree(20.9, 56.6, 1.0, 3.95);
-  tree(16.8, 53.4, 0.9, 6.2);
+  house(21.3, 54.3, 0.9, -0.3, 3.05); // 旧 (20.6,53.9) は西壁が弁天橋の欄干・デッキ角に食い込んだため東へ移設。baseY は丘表面の実測に合わせた
+  house(13.9, 55.2, 0.85, 0.9, 3.42); // 丘表面の実測 3.45 に合わせて接地（旧 3.7 は浮いていた）
+  tree(14.2, 57.0, 1.1, 5.37); // 崖の丘表面の実測 5.52 に合わせて接地
+  tree(20.9, 56.6, 1.0, 4.92); // 丘表面の実測 5.07 に合わせて接地
+  tree(16.8, 53.4, 0.9, 6.65); // 丘表面の実測 6.81 に合わせて接地
 }
 /* ヤシの木: 少し傾けた幹＋放射状の葉（湘南リゾートの記号） */
 function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
@@ -1213,7 +1245,7 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
 }
 /* 江の島の岩場と追加の緑（2026-11-30） */
 {
-  const rocks = [[12.5, 55.9, 0.8], [12.9, 57.3, 0.95], [14.6, 58.5, 0.95], [16.9, 58.8, 1.15], [19.3, 58.5, 1.0], [21.6, 57.6, 0.85], [22.8, 56.2, 0.7], [13.1, 54.2, 0.6], [22.9, 54.6, 0.6]]; // 南の3つは崖の足元の岩として大きめ（2026-11-30）
+  const rocks = [[12.5, 55.9, 0.8], [12.9, 57.3, 0.95], [13.8, 59.4, 0.95], [15.2, 60.4, 1.0], [16.5, 60.9, 1.15], [18.2, 60.9, 1.0], [20.3, 60.2, 1.0], [21.6, 57.6, 0.85], [22.8, 56.2, 0.7], [13.1, 54.2, 0.6], [22.9, 54.6, 0.6]]; // 南の岩は崖の作り直しに合わせ、新しい崖の足元（水際）へ移設・追加（2026-11-30）
   rocks.forEach(([x, z, r], i) => {
     const geo = new THREE.IcosahedronGeometry(r, 0);
     jitterRock(geo, 0.22, 500 + i * 17, 0x8a7a68, 0x5f5044);
@@ -1222,9 +1254,9 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
     rock.castShadow = true;
     world.add(rock);
   });
-  tree(14.6, 56.9, 1.0, 4.2);
-  tree(18.6, 57.3, 1.0, 6.7);
-  tree(20.6, 56.9, 1.05, 4.6);
+  tree(14.6, 56.9, 1.0, 6.07); // 丘表面の実測 6.22 に合わせて接地
+  tree(18.6, 57.3, 1.0, 7.68); // 丘表面の実測 7.83 に合わせて接地
+  tree(20.6, 56.9, 1.05, 5.91); // 丘表面の実測 6.06 に合わせて接地
   palmTree(17.6, 53.6, 1.0, 6.75);
 }
 /* リゾート要素: メインストリートのヤシ並木・ビーチパラソル・海の家（2026-11-30） */
@@ -1233,7 +1265,7 @@ function palmTree(x, z, s = 1, baseY = TOP, lean = 0.14) {
   palmTree(16.6, 34.2, 1.0);
   palmTree(16.0, 40.3, 1.1);
   const parasolCols = [0xe4572e, 0xf2a03d, 0x3d8bfd, 0xe4572e, 0x39b5a6, 0xf2d13d];
-  [[-7.5, 39.9], [-1, 41.2], [5.2, 42.2], [12, 44.3], [14.2, 46.2], [19.9, 50.6]].forEach(([x, z], i) => {
+  [[-7.5, 39.9], [-1, 41.2], [5.2, 42.2], [12, 44.3], [14.2, 46.2], [16.4, 48.2]].forEach(([x, z], i) => { // 旧 (19.9, 50.6) は片瀬江ノ島駅舎の内側に埋もれていたため砂浜上へ移設（2026-11-30）
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.05, 6), MAT.white);
     pole.position.set(x, TOP + 0.52, z);
     world.add(pole);
@@ -1662,26 +1694,35 @@ runCars(NORTHRD, 2, 4.8, 0.7, 4);
 litMats.push(stationFacade);
 function makeLabelSprite(text, colorHex) {
   const c = document.createElement("canvas");
-  c.width = 512; c.height = 128;
+  c.width = 640; c.height = 128;
   const g = c.getContext("2d");
   const col = "#" + colorHex.toString(16).padStart(6, "0");
+  // 文字がピルからはみ出して潰れないよう、実測幅に合わせてフォントを縮小し、ピル幅も文字に合わせる（2026-11-30 ラベル重なり修正）
+  let fs = 46;
+  g.font = "bold " + fs + "px 'Hiragino Maru Gothic ProN', sans-serif";
+  const tw = g.measureText(text).width;
+  const pillW = Math.min(608, Math.max(200, tw + 64));
+  if (tw > pillW - 48) {
+    fs = Math.max(24, Math.floor(fs * (pillW - 48) / tw));
+    g.font = "bold " + fs + "px 'Hiragino Maru Gothic ProN', sans-serif";
+  }
   g.fillStyle = col;
   g.beginPath();
-  g.roundRect(56, 22, 400, 84, 42);
+  g.roundRect((640 - pillW) / 2, 22, pillW, 84, 42);
   g.fill();
   g.lineWidth = 7;
   g.strokeStyle = "#ffffff";
   g.stroke();
   g.fillStyle = "#ffffff";
-  g.font = "bold 44px 'Hiragino Maru Gothic ProN', sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText(text, 256, 66);
+  g.fillText(text, 320, 66);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false }));
-  sp.scale.set(8.4, 2.1, 1);
+  sp.scale.set(11.5, 2.3, 1);
   sp.renderOrder = 20;
+  sp.userData.pillFrac = pillW / 640; // 監査用: スプライト幅に対するピルの占有率
   return sp;
 }
 const pinHit = [];
